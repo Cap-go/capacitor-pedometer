@@ -102,6 +102,17 @@ For Android 10 (API 29) and above, you need to request the `ACTIVITY_RECOGNITION
 
 ## API
 
+<!-- capgo-related-plugins:start -->
+## Related Capgo Plugins
+
+### Need more features? Full-suite Capgo plugins
+
+This plugin is a focused, lightweight package. If you need a broader native feature set in one plugin:
+
+- [`@capgo/capacitor-health`](https://github.com/Cap-go/capacitor-health) ([docs](https://capgo.app/docs/plugins/health/)) — Need more than Reading step count, distance walked, and floors climbed? `@capgo/capacitor-health` includes this plus 20+ HealthKit & Health Connect data types (heart rate, sleep, workouts, calories, vitals), historical aggregations, and writing samples back to health stores.
+
+<!-- capgo-related-plugins:end -->
+
 <docgen-index>
 
 * [`getMeasurement(...)`](#getmeasurement)

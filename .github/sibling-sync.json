@@ -1,0 +1,20 @@
+{
+  "selfRepo": "Cap-go/capacitor-pedometer",
+  "selfPlugin": "@capgo/capacitor-pedometer",
+  "peers": [
+    {
+      "peerRepo": "Cap-go/capacitor-health",
+      "peerBranch": "main",
+      "peerPlugin": "@capgo/capacitor-health",
+      "role": "subset",
+      "sharedScope": [
+        "Step count, distance, and floors climbed tracking"
+      ],
+      "outOfScope": [
+        "Full HealthKit / Health Connect suite (heart rate, sleep, workouts, vitals, write support)"
+      ],
+      "lastReviewedPeerSha": "c002704c2e2d312407ff7e4047adcf07de9b2c8a",
+      "recordedAt": "2026-12-11T12:00:00.000Z"
+    }
+  ]
+}
