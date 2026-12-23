@@ -1,6 +1,6 @@
-# @capgo/capacitor-pedometer
+# Capacitor Pedometer Plugin
 
-Count steps in your Capacitor app with the device motion sensors: live step updates and history queries for fitness, health and challenge apps.
+Count steps in your Capacitor app with the device motion sensors: live step updates and history queries for fitness, health and challenge apps. `@capgo/capacitor-pedometer` is a Capacitor plugin for iOS and Android, usable in Ionic and plain Capacitor apps.
 
 <a href="https://capgo.app/?ref=plugin_pedometer"><img src="https://capgo.app/readme-banner.svg?repo=Cap-go/capacitor-pedometer" alt="Capgo - Build Capacitor apps with AI, ship updates instantly" /></a>
 
@@ -13,7 +13,7 @@ Count steps in your Capacitor app with the device motion sensors: live step upda
 > 🤖 **Building with an AI coding agent?** Install [Capgo skills](https://capgo.app/skills/?ref=plugin_pedometer) so Claude Code, Codex, Cursor, Copilot, or Gemini CLI know how to install and use `@capgo/capacitor-pedometer` in your Capacitor app: `npx skills add Cap-go/capgo-skills`. Then ask your agent: *"Add @capgo/capacitor-pedometer to my Capacitor app and wire it up."* [Agent setup guides](https://capgo.app/agents/?ref=plugin_pedometer) · [Hosted MCP](https://capgo.app/docs/ai/mcp/?ref=plugin_pedometer)
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Cap-go/capacitor-pedometer/main/assets/github-social-preview.png" alt="@capgo/capacitor-pedometer for Capacitor apps" width="300" />
+  <img src="https://raw.githubusercontent.com/Cap-go/capacitor-pedometer/main/assets/github-social-preview.png" alt="Capacitor and Ionic pedometer plugin for live step counting on iOS and Android" width="300" />
 </p>
 
 ## Built and maintained with AI
@@ -30,14 +30,14 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
-- **Live updates**: `startMeasurementUpdates()` streams the `measurement` event, `stopMeasurementUpdates()` ends it.
+- **Capacitor step counter**: live step counts on iOS and Android via `startMeasurementUpdates()` and the `measurement` event; call `stopMeasurementUpdates()` to end streaming.
 - **History on iOS**: `getMeasurement()` returns steps for a time range.
 - **Rich data on iOS**: distance, pace, cadence and floors ascended or descended from Core Motion.
 - **Availability**: `isAvailable()` tells you which metrics the device supports.
 - **Permissions**: motion permission on iOS and `ACTIVITY_RECOGNITION` on Android.
 - **Platforms**: iOS and Android. Android counts steps with the step sensor. Not available on web.
 
-## Compatibility
+## Capacitor version compatibility
 
 | Plugin version | Capacitor compatibility | Maintained |
 | -------------- | ----------------------- | ---------- |
@@ -62,7 +62,7 @@ Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compil
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
-## Install
+## Install the Capacitor Pedometer plugin
 
 You can use our AI-Assisted Setup to install the plugin. Add the Capgo skills to your AI tool using the following command:
 
@@ -107,10 +107,46 @@ For Android 10 (API 29) and above, you need to request the `ACTIVITY_RECOGNITION
 
 This plugin is a focused, lightweight package. If you need a broader native feature set in one plugin:
 
-- [`@capgo/capacitor-health`](https://github.com/Cap-go/capacitor-health) ([docs](https://capgo.app/docs/plugins/health/)) — Need more than Reading step count, distance walked, and floors climbed? `@capgo/capacitor-health` includes this plus 20+ HealthKit & Health Connect data types (heart rate, sleep, workouts, calories, vitals), historical aggregations, and writing samples back to health stores.
+- [`@capgo/capacitor-health`](https://github.com/Cap-go/capacitor-health) ([docs](https://capgo.app/docs/plugins/health/)) - Need more than Reading step count, distance walked, and floors climbed? `@capgo/capacitor-health` includes this plus 20+ HealthKit & Health Connect data types (heart rate, sleep, workouts, calories, vitals), historical aggregations, and writing samples back to health stores.
 <!-- capgo-related-plugins:end -->
 
-## API
+## Usage
+
+```typescript
+import { CapacitorPedometer } from '@capgo/capacitor-pedometer';
+
+// Check availability
+const availability = await CapacitorPedometer.isAvailable();
+console.log('Features available:', availability);
+
+// Check and request permissions
+const permission = await CapacitorPedometer.checkPermissions();
+if (permission.activityRecognition !== 'granted') {
+  await CapacitorPedometer.requestPermissions();
+}
+
+// Start real-time updates
+await CapacitorPedometer.addListener('measurement', (data) => {
+  console.log('Steps:', data.numberOfSteps);
+  console.log('Distance:', data.distance);
+});
+
+await CapacitorPedometer.startMeasurementUpdates();
+
+// Query historical data (iOS only - requires start and end timestamps)
+const now = Date.now();
+const yesterday = now - (24 * 60 * 60 * 1000);
+const measurement = await CapacitorPedometer.getMeasurement({
+  start: yesterday,
+  end: now
+});
+
+// Stop updates
+await CapacitorPedometer.stopMeasurementUpdates();
+await CapacitorPedometer.removeAllListeners();
+```
+
+## Capacitor Pedometer plugin API
 
 <docgen-index>
 
@@ -337,41 +373,9 @@ Get the native Capacitor plugin version.
 
 </docgen-api>
 
-## Usage
+## Documentation
 
-```typescript
-import { CapacitorPedometer } from '@capgo/capacitor-pedometer';
-
-// Check availability
-const availability = await CapacitorPedometer.isAvailable();
-console.log('Features available:', availability);
-
-// Check and request permissions
-const permission = await CapacitorPedometer.checkPermissions();
-if (permission.activityRecognition !== 'granted') {
-  await CapacitorPedometer.requestPermissions();
-}
-
-// Start real-time updates
-await CapacitorPedometer.addListener('measurement', (data) => {
-  console.log('Steps:', data.numberOfSteps);
-  console.log('Distance:', data.distance);
-});
-
-await CapacitorPedometer.startMeasurementUpdates();
-
-// Query historical data (iOS only - requires start and end timestamps)
-const now = Date.now();
-const yesterday = now - (24 * 60 * 60 * 1000);
-const measurement = await CapacitorPedometer.getMeasurement({
-  start: yesterday,
-  end: now
-});
-
-// Stop updates
-await CapacitorPedometer.stopMeasurementUpdates();
-await CapacitorPedometer.removeAllListeners();
-```
+Read the full [Capacitor Pedometer plugin documentation](https://capgo.app/docs/plugins/pedometer/) on the Capgo docs.
 
 ## Platform Support
 
