@@ -102,7 +102,7 @@ For Android 10 (API 29) and above, you need to request the `ACTIVITY_RECOGNITION
 
 #### Enable Android step history
 
-After the user opts in, call this once on Android:
+After the user opts in, start recording on Android:
 
 ```typescript
 import { CapacitorPedometer } from '@capgo/capacitor-pedometer';
@@ -113,7 +113,11 @@ if (activityRecognition === 'granted') {
 }
 ```
 
-The [Recording API on mobile](https://developer.android.com/health-and-fitness/recording-api) stores up to 10 days of steps on the device. It cannot backfill steps from before subscription. A query spanning that boundary can return a partial total. An empty successful read returns zero. Recording continues across app restarts until you call `stopRecording()`. Save history first. Unsubscribing makes prior data inaccessible, even if you subscribe again.
+The [Recording API on mobile](https://developer.android.com/health-and-fitness/recording-api) stores up to 10 days of steps on the device. It cannot backfill steps from before subscription. A query spanning that boundary can return a partial total. An empty successful read returns zero.
+
+Recording persists across app restarts. If the user revokes `ACTIVITY_RECOGNITION`, Google Play services removes the subscription. Restoring permission alone does not resume recording. Call `startRecording()` again after the user grants permission and opts back in.
+
+Save any history you need before calling `stopRecording()`. Unsubscribing makes prior data inaccessible, even if you subscribe again.
 
 Recording and range queries require Google Play services version 241500000 or later and reject if unavailable. The `isAvailable().stepCounting` flag describes the live sensor only. Calling `getMeasurement()` without timestamps still reads the live Android session without Google Play services.
 
@@ -179,6 +183,8 @@ startRecording() => Promise<void>
 
 Opt in to background step recording on **Android** after granting activity recognition.
 Requires Google Play services version 241500000 or later. Recording persists across restarts.
+Revoking activity recognition removes the subscription. After permission is restored,
+call startRecording() again to resume recording with the user's consent.
 Up to 10 days of history are available, starting when recording begins.
 
 --------------------

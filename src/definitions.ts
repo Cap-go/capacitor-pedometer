@@ -13,6 +13,8 @@ export interface CapacitorPedometerPlugin {
   /**
    * Opt in to background step recording on **Android** after granting activity recognition.
    * Requires Google Play services version 241500000 or later. Recording persists across restarts.
+   * Revoking activity recognition removes the subscription. After permission is restored,
+   * call startRecording() again to resume recording with the user's consent.
    * Up to 10 days of history are available, starting when recording begins.
    */
   startRecording?(): Promise<void>;
