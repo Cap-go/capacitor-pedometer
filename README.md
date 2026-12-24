@@ -119,6 +119,8 @@ Recording persists across app restarts. If the user revokes `ACTIVITY_RECOGNITIO
 
 Save any history you need before calling `stopRecording()`. Unsubscribing makes prior data inaccessible, even if you subscribe again.
 
+Call `stopRecording()` before downgrading to a plugin version without step recording. Otherwise, Google Play services may keep the subscription active after your app loses the ability to stop it.
+
 Recording and range queries require Google Play services version 241500000 or later and reject if unavailable. The `isAvailable().stepCounting` flag describes the live sensor only. Calling `getMeasurement()` without timestamps still reads the live Android session without Google Play services.
 
 <!-- capgo-related-plugins:start -->
@@ -200,6 +202,10 @@ Unsubscribe from background step recording on **Android**.
 Read and save any needed history before stopping. Unsubscribing makes past steps
 inaccessible, and subscribing again only provides data from the new subscription.
 This is independent of live measurement updates.
+
+Call `stopRecording()` before downgrading to a plugin version without step recording.
+Otherwise, Google Play services may keep the subscription active after your app
+loses the ability to stop it.
 
 --------------------
 

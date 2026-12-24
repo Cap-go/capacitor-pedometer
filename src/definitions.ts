@@ -24,6 +24,10 @@ export interface CapacitorPedometerPlugin {
    * Read and save any needed history before stopping. Unsubscribing makes past steps
    * inaccessible, and subscribing again only provides data from the new subscription.
    * This is independent of live measurement updates.
+   *
+   * Call `stopRecording()` before downgrading to a plugin version without step recording.
+   * Otherwise, Google Play services may keep the subscription active after your app
+   * loses the ability to stop it.
    */
   stopRecording?(): Promise<void>;
 
