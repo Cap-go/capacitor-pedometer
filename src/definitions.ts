@@ -2,11 +2,26 @@ import type { PluginListenerHandle } from '@capacitor/core';
 
 export interface CapacitorPedometerPlugin {
   /**
-   * Get pedometer measurements for a specified time range.
+   * Query recorded steps with both timestamps. On **iOS**, both are required.
+   * On **Android**, call startRecording() first to collect history with Google Play services.
+   * Omit both timestamps on Android to read the current live sensor session without Google Play services.
    *
    * @since 0.0.1
    */
   getMeasurement(options?: GetMeasurementOptions): Promise<Measurement>;
+
+  /**
+   * Opt in to background step recording on **Android** after granting activity recognition.
+   * Requires Google Play services version 241500000 or later. Recording persists across restarts.
+   * Up to 10 days of history are available, starting when recording begins.
+   */
+  startRecording(): Promise<void>;
+
+  /**
+   * Unsubscribe from background step recording on **Android**.
+   * This is independent of live measurement updates.
+   */
+  stopRecording(): Promise<void>;
 
   /**
    * Check which pedometer features are available on this device.
@@ -161,7 +176,7 @@ export interface GetMeasurementOptions {
   /**
    * The start time for the measurement query (milliseconds since epoch).
    *
-   * Required on **iOS**.
+   * Required on **iOS** and for **Android** history. On Android supply both timestamps as positive safe integers with start before end.
    *
    * @since 0.0.1
    */
@@ -170,7 +185,7 @@ export interface GetMeasurementOptions {
   /**
    * The end time for the measurement query (milliseconds since epoch).
    *
-   * Required on **iOS**.
+   * Required on **iOS** and for **Android** history. On Android supply both timestamps as positive safe integers with start before end.
    *
    * @since 0.0.1
    */
