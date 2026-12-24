@@ -113,7 +113,7 @@ if (activityRecognition === 'granted') {
 }
 ```
 
-The [Recording API on mobile](https://developer.android.com/health-and-fitness/recording-api) stores up to 10 days of steps on the device. It cannot backfill steps from before subscription. A query spanning that boundary can return a partial total. An empty successful read returns zero. Recording continues across app restarts until you call `stopRecording()`.
+The [Recording API on mobile](https://developer.android.com/health-and-fitness/recording-api) stores up to 10 days of steps on the device. It cannot backfill steps from before subscription. A query spanning that boundary can return a partial total. An empty successful read returns zero. Recording continues across app restarts until you call `stopRecording()`. Save history first. Unsubscribing makes prior data inaccessible, even if you subscribe again.
 
 Recording and range queries require Google Play services version 241500000 or later and reject if unavailable. The `isAvailable().stepCounting` flag describes the live sensor only. Calling `getMeasurement()` without timestamps still reads the live Android session without Google Play services.
 
@@ -191,6 +191,8 @@ stopRecording() => Promise<void>
 ```
 
 Unsubscribe from background step recording on **Android**.
+Read and save any needed history before stopping. Unsubscribing makes past steps
+inaccessible, and subscribing again only provides data from the new subscription.
 This is independent of live measurement updates.
 
 --------------------

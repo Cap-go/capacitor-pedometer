@@ -15,13 +15,15 @@ export interface CapacitorPedometerPlugin {
    * Requires Google Play services version 241500000 or later. Recording persists across restarts.
    * Up to 10 days of history are available, starting when recording begins.
    */
-  startRecording(): Promise<void>;
+  startRecording?(): Promise<void>;
 
   /**
    * Unsubscribe from background step recording on **Android**.
+   * Read and save any needed history before stopping. Unsubscribing makes past steps
+   * inaccessible, and subscribing again only provides data from the new subscription.
    * This is independent of live measurement updates.
    */
-  stopRecording(): Promise<void>;
+  stopRecording?(): Promise<void>;
 
   /**
    * Check which pedometer features are available on this device.

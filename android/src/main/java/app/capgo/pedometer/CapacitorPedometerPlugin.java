@@ -98,7 +98,7 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
     }
 
     private void setRecording(PluginCall call, boolean enabled) {
-        LocalRecordingClient client = recordingClient(call);
+        LocalRecordingClient client = recordingClient(call, enabled);
         if (client == null) {
             return;
         }
@@ -113,7 +113,7 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
     }
 
     @Nullable
-    private LocalRecordingClient recordingClient(PluginCall call) {
+    private LocalRecordingClient recordingClient(PluginCall call, boolean requiresPermission) {
         int status = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(
             getContext(),
             LocalRecordingClient.LOCAL_RECORDING_CLIENT_STEPS_MIN_VERSION_CODE
@@ -124,7 +124,7 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
             );
             return null;
         }
-        if (!hasActivityRecognitionPermission()) {
+        if (requiresPermission && !hasActivityRecognitionPermission()) {
             call.reject("Activity recognition permission not granted.");
             return null;
         }
@@ -132,7 +132,7 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
     }
 
     private void readRecordedSteps(PluginCall call, StepRange range) {
-        LocalRecordingClient client = recordingClient(call);
+        LocalRecordingClient client = recordingClient(call, true);
         if (client == null) {
             return;
         }

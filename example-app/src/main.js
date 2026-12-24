@@ -13,6 +13,13 @@ const startButton = document.getElementById('start-updates');
 const stopButton = document.getElementById('stop-updates');
 const singleReadButton = document.getElementById('read-once');
 
+const isAndroid = Capacitor.getPlatform() === 'android';
+if (isAndroid) {
+  document.querySelector('.lead').textContent = 'Start updates to count steps. Read the current session while updates are active.';
+  singleReadButton.textContent = 'Read Session Steps';
+  singleReadButton.disabled = true;
+}
+
 let measurementListener;
 
 function formatMeasurement(measurement) {
@@ -78,11 +85,13 @@ async function readOnce() {
   try {
     await ensurePermission();
 
-    // Query last 24 hours
+    // The Android example does not opt users into background recording.
     const end = Date.now();
     const start = end - 24 * 60 * 60 * 1000;
 
-    const measurement = await CapacitorPedometer.getMeasurement({ start, end });
+    const measurement = isAndroid
+      ? await CapacitorPedometer.getMeasurement()
+      : await CapacitorPedometer.getMeasurement({ start, end });
     measurementLabel.textContent = formatMeasurement(measurement) || 'No data available';
   } catch (error) {
     measurementLabel.textContent = error.message;
@@ -100,7 +109,7 @@ async function startUpdates() {
     await CapacitorPedometer.startMeasurementUpdates();
     startButton.disabled = true;
     stopButton.disabled = false;
-    singleReadButton.disabled = true;
+    singleReadButton.disabled = !isAndroid;
   } catch (error) {
     measurementLabel.textContent = error.message;
   }
@@ -114,7 +123,7 @@ async function stopUpdates() {
   }
   startButton.disabled = false;
   stopButton.disabled = true;
-  singleReadButton.disabled = false;
+  singleReadButton.disabled = isAndroid;
 }
 
 startButton.addEventListener('click', startUpdates);
