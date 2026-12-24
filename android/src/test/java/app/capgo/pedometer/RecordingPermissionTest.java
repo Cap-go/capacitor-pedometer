@@ -10,11 +10,15 @@ import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.android.gms.fitness.FitnessLocal;
 import com.google.android.gms.fitness.LocalRecordingClient;
 import com.google.android.gms.fitness.data.LocalDataType;
+import com.google.android.gms.tasks.OnCanceledListener;
+import com.google.android.gms.tasks.OnFailureListener;
+import com.google.android.gms.tasks.OnSuccessListener;
 import com.google.android.gms.tasks.Task;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnitRunner;
@@ -49,14 +53,48 @@ public class RecordingPermissionTest {
         fitness.when(() -> FitnessLocal.getLocalRecordingClient(context)).thenReturn(client);
     }
 
-    @Test
-    public void stopRecordingUnsubscribesWithoutPermission() {
+    private void stopWithoutPermission() {
         when(client.unsubscribe(LocalDataType.TYPE_STEP_COUNT_DELTA)).thenReturn(task);
 
         plugin.stopRecording(call);
 
         verify(client).unsubscribe(LocalDataType.TYPE_STEP_COUNT_DELTA);
+        verifyNoInteractions(call);
+    }
+
+    @Test
+    public void stopRecordingUnsubscribesWithoutPermission() {
+        stopWithoutPermission();
+        ArgumentCaptor<OnSuccessListener<Void>> success = ArgumentCaptor.captor();
+        verify(task).addOnSuccessListener(success.capture());
+        success.getValue().onSuccess(null);
+
+        verify(call).resolve();
         verify(call, never()).reject(anyString());
+        verifyNoMoreInteractions(call);
+    }
+
+    @Test
+    public void stopRecordingRejectsOnFailure() {
+        stopWithoutPermission();
+        ArgumentCaptor<OnFailureListener> failure = ArgumentCaptor.captor();
+        verify(task).addOnFailureListener(failure.capture());
+        var error = new Exception("Unsubscribe failed");
+        failure.getValue().onFailure(error);
+
+        verify(call).reject("Failed to stop step recording: Unsubscribe failed", error);
+        verifyNoMoreInteractions(call);
+    }
+
+    @Test
+    public void stopRecordingRejectsOnCancellation() {
+        stopWithoutPermission();
+        ArgumentCaptor<OnCanceledListener> canceled = ArgumentCaptor.captor();
+        verify(task).addOnCanceledListener(canceled.capture());
+        canceled.getValue().onCanceled();
+
+        verify(call).reject("Step recording request cancelled.");
+        verifyNoMoreInteractions(call);
     }
 
     @Test

@@ -1,6 +1,7 @@
 package app.capgo.pedometer;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -97,6 +98,8 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
         setRecording(call, false);
     }
 
+    // recordingClient checks ACTIVITY_RECOGNITION before subscribing. Unsubscribing must work after revocation.
+    @SuppressLint("MissingPermission")
     private void setRecording(PluginCall call, boolean enabled) {
         LocalRecordingClient client = recordingClient(call, enabled);
         if (client == null) {
