@@ -7,6 +7,10 @@ export interface CapacitorPedometerPlugin {
    * Omit either timestamp on Android to read the current live sensor session without Google Play services.
    * A timestamp passed on its own is ignored.
    *
+   * On Android, a query with both timestamps rejects if step recording is not active. The error says so
+   * and includes the Google Play services status code (5011). While recording is active, a query with no
+   * recorded steps returns zero.
+   *
    * Android history is recorded in intervals. If a recorded interval crosses the start or end of the query,
    * its steps are counted in proportion to the overlap, so totals for short ranges are estimates.
    *

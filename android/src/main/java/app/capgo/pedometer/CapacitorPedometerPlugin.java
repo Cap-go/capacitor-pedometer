@@ -19,7 +19,9 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
+import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.fitness.FitnessLocal;
+import com.google.android.gms.fitness.FitnessStatusCodes;
 import com.google.android.gms.fitness.LocalRecordingClient;
 import com.google.android.gms.fitness.data.LocalDataType;
 import com.google.android.gms.fitness.data.LocalField;
@@ -142,7 +144,14 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
         }
         client
             .readData(range.request())
-            .continueWith(ForkJoinPool.commonPool(), (task) -> sumSteps(task.getResult(), range))
+            .continueWith(ForkJoinPool.commonPool(), (task) -> {
+                LocalDataReadResponse response = task.getResult();
+                // Without a subscription the task succeeds and only the response status carries the error.
+                if (!response.getStatus().isSuccess()) {
+                    throw new ApiException(response.getStatus());
+                }
+                return sumSteps(response, range);
+            })
             .addOnSuccessListener((steps) -> {
                 JSObject result = new JSObject();
                 result.put("startDate", range.start);
@@ -151,7 +160,14 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
                 call.resolve(result);
             })
             .addOnCanceledListener(() -> call.reject("Step history request cancelled."))
-            .addOnFailureListener((e) -> call.reject("Failed to read step history: " + e.getMessage(), e));
+            .addOnFailureListener((e) -> call.reject(historyErrorPrefix(e) + e.getMessage(), e));
+    }
+
+    // readData reports a missing subscription as API_EXCEPTION. The exception message starts with the status code.
+    private static String historyErrorPrefix(Exception e) {
+        return e instanceof ApiException error && error.getStatusCode() == FitnessStatusCodes.API_EXCEPTION
+            ? "Step recording is not active. Call startRecording() first. "
+            : "Failed to read step history: ";
     }
 
     static long sumSteps(LocalDataReadResponse response, StepRange range) {

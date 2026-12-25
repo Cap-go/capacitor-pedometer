@@ -12,6 +12,8 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.PluginCall;
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.Status;
 import com.google.android.gms.fitness.FitnessLocal;
 import com.google.android.gms.fitness.LocalRecordingClient;
 import com.google.android.gms.fitness.data.LocalDataPoint;
@@ -34,6 +36,13 @@ public class GetMeasurementTest {
 
     private static final long MINUTE = 60_000L;
     private static final long NOON = 1_700_000_000_000L;
+    private static final Status NO_SUBSCRIPTION = new Status(
+        5011,
+        "No current subscription found for data type: com.google.step_count.delta"
+    );
+    private static final String NOT_RECORDING =
+        "Step recording is not active. Call startRecording() first. " +
+        "5011: No current subscription found for data type: com.google.step_count.delta";
 
     private final CapacitorPedometerPlugin plugin = spy(new CapacitorPedometerPlugin());
     private final PluginCall call = mock(PluginCall.class);
@@ -123,6 +132,41 @@ public class GetMeasurementTest {
     }
 
     @Test
+    public void resolvesZeroWhenRecordingHasNoSteps() throws Exception {
+        assertEquals(0, readSteps(0, 5));
+    }
+
+    @Test
+    public void rejectsWhenRecordingIsNotActive() {
+        assertStatusRejected(NO_SUBSCRIPTION, NOT_RECORDING);
+    }
+
+    @Test
+    public void rejectsWhenReadFailsBecauseRecordingIsNotActive() {
+        var error = new ApiException(NO_SUBSCRIPTION);
+        queryHistory(0, 5, Tasks.forException(error));
+        assertOnlyRejected(NOT_RECORDING, error);
+    }
+
+    @Test
+    public void rejectsWhenResponseHasAnotherErrorStatus() {
+        assertStatusRejected(new Status(5008, "Try again"), "Failed to read step history: 5008: Try again");
+    }
+
+    /** Runs a read task that succeeds with an error status in its response, as Google Play services does on devices. */
+    private void assertStatusRejected(Status status, String message) {
+        var response = mock(LocalDataReadResponse.class);
+        when(response.getStatus()).thenReturn(status);
+        queryHistory(0, 5, Tasks.forResult(response));
+
+        ArgumentCaptor<Exception> error = ArgumentCaptor.captor();
+        verify(call).reject(eq(message), error.capture());
+        assertSame(status, ((ApiException) error.getValue()).getStatus());
+        assertOnlyRejected(message, error.getValue());
+        verify(response, never()).getDataSets();
+    }
+
+    @Test
     public void rejectsWhenHistoryReadFails() {
         var error = new Exception("Read failed");
         queryHistory(0, 5, Tasks.forException(error));
@@ -141,6 +185,7 @@ public class GetMeasurementTest {
     public void rejectsOnceWhenSummingStepsThrows() {
         var error = new IllegalStateException("Broken response");
         var response = mock(LocalDataReadResponse.class);
+        when(response.getStatus()).thenReturn(Status.RESULT_SUCCESS);
         when(response.getDataSets()).thenThrow(error);
         queryHistory(0, 5, Tasks.forResult(response));
         verify(response).getDataSets();
@@ -158,6 +203,7 @@ public class GetMeasurementTest {
         var dataSet = mock(LocalDataSet.class);
         when(dataSet.getDataPoints()).thenReturn(List.of(points));
         var response = mock(LocalDataReadResponse.class);
+        when(response.getStatus()).thenReturn(Status.RESULT_SUCCESS);
         when(response.getDataSets()).thenReturn(List.of(dataSet));
         queryHistory(start, end, Tasks.forResult(response));
 

@@ -113,7 +113,15 @@ if (activityRecognition === 'granted') {
 }
 ```
 
-The [Recording API on mobile](https://developer.android.com/health-and-fitness/recording-api) stores up to 10 days of steps on the device. It cannot backfill steps from before subscription. A query spanning that boundary can return a partial total. An empty successful read returns zero.
+The [Recording API on mobile](https://developer.android.com/health-and-fitness/recording-api) stores up to 10 days of steps on the device. It cannot backfill steps from before subscription. A query spanning that boundary can return a partial total. While recording is active, a query with no recorded steps returns zero.
+
+If recording is not active, `getMeasurement({ start, end })` rejects instead of returning zero. This happens before the first `startRecording()` and after `stopRecording()`. The error says that step recording is not active and includes the Google Play services status code:
+
+```text
+Step recording is not active. Call startRecording() first. 5011: No current subscription found for data type: com.google.step_count.delta
+```
+
+Thanks to [caglarenes](https://github.com/caglarenes) for finding this behavior on a device.
 
 Recording persists across app restarts. If the user revokes `ACTIVITY_RECOGNITION`, Google Play services removes the subscription. Restoring permission alone does not resume recording. Call `startRecording()` again after the user grants permission and opts back in.
 
@@ -168,6 +176,10 @@ Query recorded steps with both timestamps. On **iOS**, both are required.
 On **Android**, call startRecording() first to collect history with Google Play services.
 Omit either timestamp on Android to read the current live sensor session without Google Play services.
 A timestamp passed on its own is ignored.
+
+On Android, a query with both timestamps rejects if step recording is not active. The error says so
+and includes the Google Play services status code (5011). While recording is active, a query with no
+recorded steps returns zero.
 
 Android history is recorded in intervals. If a recorded interval crosses the start or end of the query,
 its steps are counted in proportion to the overlap, so totals for short ranges are estimates.
