@@ -20,14 +20,11 @@ import com.google.android.gms.fitness.data.LocalField;
 import com.google.android.gms.fitness.data.LocalValue;
 import com.google.android.gms.fitness.result.LocalDataReadResponse;
 import com.google.android.gms.tasks.Continuation;
-import com.google.android.gms.tasks.OnCanceledListener;
-import com.google.android.gms.tasks.OnFailureListener;
-import com.google.android.gms.tasks.OnSuccessListener;
 import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import java.util.List;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
@@ -126,44 +123,43 @@ public class GetMeasurementTest {
     }
 
     @Test
-    public void rejectsWhenHistoryReadFails() throws Exception {
+    public void rejectsWhenHistoryReadFails() {
         var error = new Exception("Read failed");
-        queryHistory(0, 5, (total) ->
-            when(total.addOnFailureListener(any())).thenAnswer((listener) -> {
-                listener.<OnFailureListener>getArgument(0).onFailure(error);
-                return total;
-            })
-        );
-
-        verify(call).reject("Failed to read step history: Read failed", error);
-        verify(call, never()).resolve(any());
+        queryHistory(0, 5, Tasks.forException(error));
+        assertOnlyRejected("Failed to read step history: Read failed", error);
     }
 
     @Test
-    public void rejectsWhenHistoryReadIsCancelled() throws Exception {
-        queryHistory(0, 5, (total) ->
-            when(total.addOnCanceledListener(any())).thenAnswer((listener) -> {
-                listener.<OnCanceledListener>getArgument(0).onCanceled();
-                return total;
-            })
-        );
-
+    public void rejectsWhenHistoryReadIsCancelled() {
+        queryHistory(0, 5, Tasks.forCanceled());
         verify(call).reject("Step history request cancelled.");
-        verify(call, never()).resolve(any());
+        verify(call, atLeastOnce()).getData();
+        verifyNoMoreInteractions(call);
+    }
+
+    @Test
+    public void rejectsOnceWhenSummingStepsThrows() {
+        var error = new IllegalStateException("Broken response");
+        var response = mock(LocalDataReadResponse.class);
+        when(response.getDataSets()).thenThrow(error);
+        queryHistory(0, 5, Tasks.forResult(response));
+        verify(response).getDataSets();
+        assertOnlyRejected("Failed to read step history: Broken response", error);
+    }
+
+    private void assertOnlyRejected(String message, Exception error) {
+        verify(call).reject(message, error);
+        verify(call, atLeastOnce()).getData();
+        verifyNoMoreInteractions(call);
     }
 
     /** Runs a successful history query, checks the resolved range and returns the resolved total. Times are minutes past noon. */
     private long readSteps(long start, long end, LocalDataPoint... points) throws Exception {
-        queryHistory(
-            start,
-            end,
-            (total) ->
-                when(total.addOnSuccessListener(any())).thenAnswer((listener) -> {
-                    listener.<OnSuccessListener<Object>>getArgument(0).onSuccess(total.getResult());
-                    return total;
-                }),
-            points
-        );
+        var dataSet = mock(LocalDataSet.class);
+        when(dataSet.getDataPoints()).thenReturn(List.of(points));
+        var response = mock(LocalDataReadResponse.class);
+        when(response.getDataSets()).thenReturn(List.of(dataSet));
+        queryHistory(start, end, Tasks.forResult(response));
 
         ArgumentCaptor<JSObject> result = ArgumentCaptor.captor();
         verify(call).resolve(result.capture());
@@ -174,25 +170,16 @@ public class GetMeasurementTest {
         return result.getValue().getLong("numberOfSteps");
     }
 
-    /** Runs a history query whose summed task delivers the callback set up by outcome. */
+    /** Runs a history query on a real source task. Only the executor is replaced, so the real chain finishes before this returns. */
     @SuppressWarnings("unchecked")
-    private void queryHistory(long start, long end, Consumer<Task<Object>> outcome, LocalDataPoint... points) throws Exception {
+    private void queryHistory(long start, long end, Task<LocalDataReadResponse> source) {
         when(options.opt("start")).thenReturn(NOON + start * MINUTE);
         when(options.opt("end")).thenReturn(NOON + end * MINUTE);
 
-        var dataSet = mock(LocalDataSet.class);
-        when(dataSet.getDataPoints()).thenReturn(List.of(points));
-        var response = mock(LocalDataReadResponse.class);
-        when(response.getDataSets()).thenReturn(List.of(dataSet));
         Task<LocalDataReadResponse> read = mock(Task.class);
-        when(read.getResult()).thenReturn(response);
-        Task<Object> total = mock(Task.class, RETURNS_SELF);
-        outcome.accept(total);
-        when(read.continueWith(any(Executor.class), any())).thenAnswer((sum) -> {
-            var steps = sum.<Continuation<LocalDataReadResponse, Object>>getArgument(1).then(read);
-            doReturn(steps).when(total).getResult();
-            return total;
-        });
+        when(read.continueWith(eq(ForkJoinPool.commonPool()), any())).thenAnswer((chain) ->
+            source.continueWith(Runnable::run, chain.<Continuation<LocalDataReadResponse, Object>>getArgument(1))
+        );
 
         var client = mock(LocalRecordingClient.class);
         when(client.readData(any())).thenReturn(read);
