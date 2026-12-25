@@ -121,7 +121,9 @@ Save any history you need before calling `stopRecording()`. Unsubscribing makes 
 
 Call `stopRecording()` before downgrading to a plugin version without step recording. Otherwise, Google Play services may keep the subscription active after your app loses the ability to stop it.
 
-Recording and range queries require Google Play services version 241500000 or later and reject if unavailable. The `isAvailable().stepCounting` flag describes the live sensor only. Calling `getMeasurement()` without timestamps still reads the live Android session without Google Play services.
+Recording and range queries require Google Play services version 241500000 or later and reject if unavailable. The `isAvailable().stepCounting` flag describes the live sensor only. Calling `getMeasurement()` without both timestamps reads the live Android session without Google Play services. A timestamp passed on its own is ignored.
+
+Android history is recorded in intervals. If a recorded interval crosses the start or end of the query, its steps are counted in proportion to the overlap, so totals for short ranges are estimates.
 
 <!-- capgo-related-plugins:start -->
 ## Related Capgo Plugins
@@ -164,7 +166,11 @@ getMeasurement(options?: GetMeasurementOptions | undefined) => Promise<Measureme
 
 Query recorded steps with both timestamps. On **iOS**, both are required.
 On **Android**, call startRecording() first to collect history with Google Play services.
-Omit both timestamps on Android to read the current live sensor session without Google Play services.
+Omit either timestamp on Android to read the current live sensor session without Google Play services.
+A timestamp passed on its own is ignored.
+
+Android history is recorded in intervals. If a recorded interval crosses the start or end of the query,
+its steps are counted in proportion to the overlap, so totals for short ranges are estimates.
 
 | Param         | Type                                                                    |
 | ------------- | ----------------------------------------------------------------------- |

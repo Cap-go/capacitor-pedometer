@@ -14,8 +14,9 @@ final class StepRange {
         this.end = end;
     }
 
+    /** Returns null for a live read. A lone timestamp is ignored, as it was before history queries existed. */
     static StepRange parse(Object start, Object end) {
-        if (start == null && end == null) {
+        if (start == null || end == null) {
             return null;
         }
         long from = timestamp(start);
@@ -41,5 +42,18 @@ final class StepRange {
             .read(LocalDataType.TYPE_STEP_COUNT_DELTA)
             .setTimeRange(start, end, TimeUnit.MILLISECONDS)
             .build();
+    }
+
+    /**
+     * Play services does not document whether it trims deltas that cross the range. Count such a delta in
+     * proportion to its overlap, assuming an even pace. Deltas inside the range always count in full.
+     */
+    long stepsInside(long from, long to, int steps) {
+        // A point without a start time or duration has no interval to divide.
+        if (from <= 0 || from >= to || (from >= start && to <= end)) {
+            return steps;
+        }
+        long overlap = Math.max(0, Math.min(to, end) - Math.max(from, start));
+        return Math.round(((double) steps * overlap) / (to - from));
     }
 }

@@ -26,6 +26,7 @@ import com.google.android.gms.fitness.data.LocalField;
 import com.google.android.gms.fitness.result.LocalDataReadResponse;
 import com.google.android.gms.tasks.Task;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
 
 @CapacitorPlugin(
     name = "CapacitorPedometer",
@@ -141,7 +142,7 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
         }
         client
             .readData(range.request())
-            .continueWith(ForkJoinPool.commonPool(), (task) -> sumSteps(task.getResult()))
+            .continueWith(ForkJoinPool.commonPool(), (task) -> sumSteps(task.getResult(), range))
             .addOnSuccessListener((steps) -> {
                 JSObject result = new JSObject();
                 result.put("startDate", range.start);
@@ -153,11 +154,15 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
             .addOnFailureListener((e) -> call.reject("Failed to read step history: " + e.getMessage(), e));
     }
 
-    static long sumSteps(LocalDataReadResponse response) {
+    static long sumSteps(LocalDataReadResponse response, StepRange range) {
         long steps = 0;
         for (var dataSet : response.getDataSets()) {
             for (var point : dataSet.getDataPoints()) {
-                steps += point.getValue(LocalField.FIELD_STEPS).asInt();
+                steps += range.stepsInside(
+                    point.getStartTime(TimeUnit.MILLISECONDS),
+                    point.getEndTime(TimeUnit.MILLISECONDS),
+                    point.getValue(LocalField.FIELD_STEPS).asInt()
+                );
             }
         }
         return steps;

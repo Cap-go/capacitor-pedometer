@@ -4,7 +4,11 @@ export interface CapacitorPedometerPlugin {
   /**
    * Query recorded steps with both timestamps. On **iOS**, both are required.
    * On **Android**, call startRecording() first to collect history with Google Play services.
-   * Omit both timestamps on Android to read the current live sensor session without Google Play services.
+   * Omit either timestamp on Android to read the current live sensor session without Google Play services.
+   * A timestamp passed on its own is ignored.
+   *
+   * Android history is recorded in intervals. If a recorded interval crosses the start or end of the query,
+   * its steps are counted in proportion to the overlap, so totals for short ranges are estimates.
    *
    * @since 0.0.1
    */

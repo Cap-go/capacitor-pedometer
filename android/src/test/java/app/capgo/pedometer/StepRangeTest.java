@@ -18,8 +18,10 @@ import org.junit.Test;
 public class StepRangeTest {
 
     @Test
-    public void noBoundsUsesLiveCounter() {
+    public void missingBoundUsesLiveCounter() {
         assertNull(StepRange.parse(null, null));
+        assertNull(StepRange.parse(1, null));
+        assertNull(StepRange.parse(null, 1));
     }
 
     @Test
@@ -32,8 +34,8 @@ public class StepRangeTest {
     }
 
     @Test
-    public void rejectsPartialOrInvalidTimestamps() {
-        for (Object invalid : new Object[] { null, "2", true, 0, -1, 1.5, Double.NaN, Double.POSITIVE_INFINITY, Long.MAX_VALUE }) {
+    public void rejectsInvalidTimestamps() {
+        for (Object invalid : new Object[] { "2", true, 0, -1, 1.5, Double.NaN, Double.POSITIVE_INFINITY, Long.MAX_VALUE }) {
             assertThrows(IllegalArgumentException.class, () -> StepRange.parse(invalid, 3));
             assertThrows(IllegalArgumentException.class, () -> StepRange.parse(1, invalid));
         }
@@ -52,7 +54,8 @@ public class StepRangeTest {
     @Test
     public void sumsEveryPointAcrossDataSets() {
         var response = mock(LocalDataReadResponse.class);
-        assertEquals(0, CapacitorPedometerPlugin.sumSteps(response));
+        var range = StepRange.parse(1, 5);
+        assertEquals(0, CapacitorPedometerPlugin.sumSteps(response, range));
         var first = mock(LocalDataSet.class);
         var second = mock(LocalDataSet.class);
         var points = List.of(point(12), point(3));
@@ -60,13 +63,15 @@ public class StepRangeTest {
         when(first.getDataPoints()).thenReturn(points);
         when(second.getDataPoints()).thenReturn(more);
         when(response.getDataSets()).thenReturn(List.of(first, second));
-        assertEquals(2147483662L, CapacitorPedometerPlugin.sumSteps(response));
+        assertEquals(2147483662L, CapacitorPedometerPlugin.sumSteps(response, range));
     }
 
     private LocalDataPoint point(int count) {
         var point = mock(LocalDataPoint.class);
         var value = mock(LocalValue.class);
         when(value.asInt()).thenReturn(count);
+        when(point.getStartTime(TimeUnit.MILLISECONDS)).thenReturn(2L);
+        when(point.getEndTime(TimeUnit.MILLISECONDS)).thenReturn(4L);
         when(point.getValue(LocalField.FIELD_STEPS)).thenReturn(value);
         return point;
     }
