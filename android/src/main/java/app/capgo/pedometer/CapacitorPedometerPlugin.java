@@ -155,7 +155,7 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
     }
 
     static long sumSteps(LocalDataReadResponse response, StepRange range) {
-        long steps = 0;
+        double steps = 0;
         for (var dataSet : response.getDataSets()) {
             for (var point : dataSet.getDataPoints()) {
                 steps += range.stepsInside(
@@ -165,7 +165,7 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
                 );
             }
         }
-        return steps;
+        return Math.round(steps);
     }
 
     @PluginMethod

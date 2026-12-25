@@ -3,6 +3,7 @@ package app.capgo.pedometer;
 import com.google.android.gms.fitness.data.LocalDataType;
 import com.google.android.gms.fitness.request.LocalDataReadRequest;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONObject;
 
 final class StepRange {
 
@@ -16,7 +17,7 @@ final class StepRange {
 
     /** Returns null for a live read. A lone timestamp is ignored, as it was before history queries existed. */
     static StepRange parse(Object start, Object end) {
-        if (start == null || end == null) {
+        if (isMissing(start) || isMissing(end)) {
             return null;
         }
         long from = timestamp(start);
@@ -25,6 +26,10 @@ final class StepRange {
             throw new IllegalArgumentException("start must be earlier than end.");
         }
         return new StepRange(from, to);
+    }
+
+    private static boolean isMissing(Object value) {
+        return value == null || value == JSONObject.NULL;
     }
 
     private static long timestamp(Object value) {
@@ -47,13 +52,14 @@ final class StepRange {
     /**
      * Play services does not document whether it trims deltas that cross the range. Count such a delta in
      * proportion to its overlap, assuming an even pace. Deltas inside the range always count in full.
+     * The share can be fractional, so round only the total.
      */
-    long stepsInside(long from, long to, int steps) {
+    double stepsInside(long from, long to, int steps) {
         // A point without a start time or duration has no interval to divide.
         if (from <= 0 || from >= to || (from >= start && to <= end)) {
             return steps;
         }
         long overlap = Math.max(0, Math.min(to, end) - Math.max(from, start));
-        return Math.round(((double) steps * overlap) / (to - from));
+        return ((double) steps * overlap) / (to - from);
     }
 }

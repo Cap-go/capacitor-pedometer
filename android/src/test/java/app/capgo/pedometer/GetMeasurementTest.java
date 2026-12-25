@@ -20,10 +20,15 @@ import com.google.android.gms.fitness.data.LocalField;
 import com.google.android.gms.fitness.data.LocalValue;
 import com.google.android.gms.fitness.result.LocalDataReadResponse;
 import com.google.android.gms.tasks.Continuation;
+import com.google.android.gms.tasks.OnCanceledListener;
+import com.google.android.gms.tasks.OnFailureListener;
+import com.google.android.gms.tasks.OnSuccessListener;
 import com.google.android.gms.tasks.Task;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
@@ -61,6 +66,20 @@ public class GetMeasurementTest {
         assertReadsLiveSession();
     }
 
+    @Test
+    public void nullStartReadsLiveSession() {
+        when(options.opt("start")).thenReturn(JSONObject.NULL);
+        when(options.opt("end")).thenReturn(NOON);
+        assertReadsLiveSession();
+    }
+
+    @Test
+    public void nullEndReadsLiveSession() {
+        when(options.opt("start")).thenReturn(NOON);
+        when(options.opt("end")).thenReturn(JSONObject.NULL);
+        assertReadsLiveSession();
+    }
+
     private void assertReadsLiveSession() {
         try (var playServices = mockStatic(GoogleApiAvailability.class); var results = mockConstruction(JSObject.class)) {
             plugin.getMeasurement(call);
@@ -90,6 +109,11 @@ public class GetMeasurementTest {
     }
 
     @Test
+    public void roundsTotalOnceAcrossEdges() throws Exception {
+        assertEquals(1, readSteps(1, 5, point(0, 2, 1), point(4, 6, 1)));
+    }
+
+    @Test
     public void ignoresDeltasOutsideRange() throws Exception {
         assertEquals(7, readSteps(3, 6, point(0, 3, 100), point(4, 5, 7), point(6, 9, 100)));
     }
@@ -101,9 +125,58 @@ public class GetMeasurementTest {
         assertEquals(9, readSteps(2, 6, noStart, point(4, 4, 5)));
     }
 
-    /** Runs a history query and returns the total computed from the Play services response. Times are minutes past noon. */
-    @SuppressWarnings("unchecked")
+    @Test
+    public void rejectsWhenHistoryReadFails() throws Exception {
+        var error = new Exception("Read failed");
+        queryHistory(0, 5, (total) ->
+            when(total.addOnFailureListener(any())).thenAnswer((listener) -> {
+                listener.<OnFailureListener>getArgument(0).onFailure(error);
+                return total;
+            })
+        );
+
+        verify(call).reject("Failed to read step history: Read failed", error);
+        verify(call, never()).resolve(any());
+    }
+
+    @Test
+    public void rejectsWhenHistoryReadIsCancelled() throws Exception {
+        queryHistory(0, 5, (total) ->
+            when(total.addOnCanceledListener(any())).thenAnswer((listener) -> {
+                listener.<OnCanceledListener>getArgument(0).onCanceled();
+                return total;
+            })
+        );
+
+        verify(call).reject("Step history request cancelled.");
+        verify(call, never()).resolve(any());
+    }
+
+    /** Runs a successful history query, checks the resolved range and returns the resolved total. Times are minutes past noon. */
     private long readSteps(long start, long end, LocalDataPoint... points) throws Exception {
+        queryHistory(
+            start,
+            end,
+            (total) ->
+                when(total.addOnSuccessListener(any())).thenAnswer((listener) -> {
+                    listener.<OnSuccessListener<Object>>getArgument(0).onSuccess(total.getResult());
+                    return total;
+                }),
+            points
+        );
+
+        ArgumentCaptor<JSObject> result = ArgumentCaptor.captor();
+        verify(call).resolve(result.capture());
+        verify(call, never()).reject(any());
+        verify(call, never()).reject(any(), any(Exception.class));
+        assertEquals(NOON + start * MINUTE, result.getValue().getLong("startDate"));
+        assertEquals(NOON + end * MINUTE, result.getValue().getLong("endDate"));
+        return result.getValue().getLong("numberOfSteps");
+    }
+
+    /** Runs a history query whose summed task delivers the callback set up by outcome. */
+    @SuppressWarnings("unchecked")
+    private void queryHistory(long start, long end, Consumer<Task<Object>> outcome, LocalDataPoint... points) throws Exception {
         when(options.opt("start")).thenReturn(NOON + start * MINUTE);
         when(options.opt("end")).thenReturn(NOON + end * MINUTE);
 
@@ -114,8 +187,12 @@ public class GetMeasurementTest {
         Task<LocalDataReadResponse> read = mock(Task.class);
         when(read.getResult()).thenReturn(response);
         Task<Object> total = mock(Task.class, RETURNS_SELF);
-        ArgumentCaptor<Continuation<LocalDataReadResponse, Object>> sum = ArgumentCaptor.captor();
-        when(read.continueWith(any(Executor.class), sum.capture())).thenReturn(total);
+        outcome.accept(total);
+        when(read.continueWith(any(Executor.class), any())).thenAnswer((sum) -> {
+            var steps = sum.<Continuation<LocalDataReadResponse, Object>>getArgument(1).then(read);
+            doReturn(steps).when(total).getResult();
+            return total;
+        });
 
         var client = mock(LocalRecordingClient.class);
         when(client.readData(any())).thenReturn(read);
@@ -126,7 +203,6 @@ public class GetMeasurementTest {
             fitness.when(() -> FitnessLocal.getLocalRecordingClient(any(Context.class))).thenReturn(client);
             plugin.getMeasurement(call);
         }
-        return ((Number) sum.getValue().then(read)).longValue();
     }
 
     private static LocalDataPoint point(long start, long end, int steps) {
