@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit;
 )
 public class CapacitorPedometerPlugin extends Plugin implements SensorEventListener {
 
-    private final String pluginVersion = "9.0.2";
+    private final String pluginVersion = "9.1.0";
     private static final String PERMISSION_GRANTED = "granted";
     private static final String PERMISSION_DENIED = "denied";
     private static final String PERMISSION_PROMPT = "prompt";
