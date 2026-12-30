@@ -31,7 +31,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 ## Key features
 
 - **Live updates**: `startMeasurementUpdates()` streams the `measurement` event, `stopMeasurementUpdates()` ends it.
-- **History on iOS**: `getMeasurement()` returns steps for a time range.
+- **Step history**: `getMeasurement({ start, end })` queries Core Motion on iOS or recorded steps on Android.
 - **Rich data on iOS**: distance, pace, cadence and floors ascended or descended from Core Motion.
 - **Availability**: `isAvailable()` tells you which metrics the device supports.
 - **Permissions**: motion permission on iOS and `ACTIVITY_RECOGNITION` on Android.
@@ -100,6 +100,39 @@ The plugin will automatically add the `ACTIVITY_RECOGNITION` permission to your 
 
 For Android 10 (API 29) and above, you need to request the `ACTIVITY_RECOGNITION` permission at runtime.
 
+#### Enable Android step history
+
+After the user opts in, start recording on Android:
+
+```typescript
+import { CapacitorPedometer } from '@capgo/capacitor-pedometer';
+
+const { activityRecognition } = await CapacitorPedometer.requestPermissions();
+if (activityRecognition === 'granted') {
+  await CapacitorPedometer.startRecording();
+}
+```
+
+The [Recording API on mobile](https://developer.android.com/health-and-fitness/recording-api) stores up to 10 days of steps on the device. It cannot backfill steps from before subscription. A query spanning that boundary can return a partial total. While recording is active, a query with no recorded steps returns zero.
+
+If recording is not active, `getMeasurement({ start, end })` rejects instead of returning zero. This happens before the first `startRecording()` and after `stopRecording()`. The error says that step recording is not active and includes the Google Play services status code:
+
+```text
+Step recording is not active. Call startRecording() first. 5011: No current subscription found for data type: com.google.step_count.delta
+```
+
+Thanks to [caglarenes](https://github.com/caglarenes) for finding this behavior on a device.
+
+Recording persists across app restarts. If the user revokes `ACTIVITY_RECOGNITION`, Google Play services removes the subscription. Restoring permission alone does not resume recording. Call `startRecording()` again after the user grants permission and opts back in.
+
+Save any history you need before calling `stopRecording()`. Unsubscribing makes prior data inaccessible, even if you subscribe again.
+
+Call `stopRecording()` before downgrading to a plugin version without step recording. Otherwise, Google Play services may keep the subscription active after your app loses the ability to stop it.
+
+Recording and range queries require Google Play services version 241500000 or later and reject if unavailable. The `isAvailable().stepCounting` flag describes the live sensor only. Calling `getMeasurement()` without both timestamps reads the live Android session without Google Play services. A timestamp passed on its own is ignored.
+
+Android history is recorded in intervals. If a recorded interval crosses the start or end of the query, its steps are counted in proportion to the overlap, so totals for short ranges are estimates.
+
 <!-- capgo-related-plugins:start -->
 ## Related Capgo Plugins
 
@@ -107,7 +140,7 @@ For Android 10 (API 29) and above, you need to request the `ACTIVITY_RECOGNITION
 
 This plugin is a focused, lightweight package. If you need a broader native feature set in one plugin:
 
-- [`@capgo/capacitor-health`](https://github.com/Cap-go/capacitor-health) ([docs](https://capgo.app/docs/plugins/health/)) — Need more than Reading step count, distance walked, and floors climbed? `@capgo/capacitor-health` includes this plus 20+ HealthKit & Health Connect data types (heart rate, sleep, workouts, calories, vitals), historical aggregations, and writing samples back to health stores.
+- [`@capgo/capacitor-health`](https://github.com/Cap-go/capacitor-health) ([docs](https://capgo.app/docs/plugins/health/)) - Need more than Reading step count, distance walked, and floors climbed? `@capgo/capacitor-health` includes this plus 20+ HealthKit & Health Connect data types (heart rate, sleep, workouts, calories, vitals), historical aggregations, and writing samples back to health stores.
 <!-- capgo-related-plugins:end -->
 
 ## API
@@ -115,6 +148,8 @@ This plugin is a focused, lightweight package. If you need a broader native feat
 <docgen-index>
 
 * [`getMeasurement(...)`](#getmeasurement)
+* [`startRecording()`](#startrecording)
+* [`stopRecording()`](#stoprecording)
 * [`isAvailable()`](#isavailable)
 * [`startMeasurementUpdates()`](#startmeasurementupdates)
 * [`stopMeasurementUpdates()`](#stopmeasurementupdates)
@@ -137,7 +172,17 @@ This plugin is a focused, lightweight package. If you need a broader native feat
 getMeasurement(options?: GetMeasurementOptions | undefined) => Promise<Measurement>
 ```
 
-Get pedometer measurements for a specified time range.
+Query recorded steps with both timestamps. On **iOS**, both are required.
+On **Android**, call startRecording() first to collect history with Google Play services.
+Omit either timestamp on Android to read the current live sensor session without Google Play services.
+A timestamp passed on its own is ignored.
+
+On Android, a query with both timestamps rejects if step recording is not active. The error says so
+and includes the Google Play services status code (5011). While recording is active, a query with no
+recorded steps returns zero.
+
+Android history is recorded in intervals. If a recorded interval crosses the start or end of the query,
+its steps are counted in proportion to the overlap, so totals for short ranges are estimates.
 
 | Param         | Type                                                                    |
 | ------------- | ----------------------------------------------------------------------- |
@@ -146,6 +191,39 @@ Get pedometer measurements for a specified time range.
 **Returns:** <code>Promise&lt;<a href="#measurement">Measurement</a>&gt;</code>
 
 **Since:** 0.0.1
+
+--------------------
+
+
+### startRecording()
+
+```typescript
+startRecording() => Promise<void>
+```
+
+Opt in to background step recording on **Android** after granting activity recognition.
+Requires Google Play services version 241500000 or later. Recording persists across restarts.
+Revoking activity recognition removes the subscription. After permission is restored,
+call startRecording() again to resume recording with the user's consent.
+Up to 10 days of history are available, starting when recording begins.
+
+--------------------
+
+
+### stopRecording()
+
+```typescript
+stopRecording() => Promise<void>
+```
+
+Unsubscribe from background step recording on **Android**.
+Read and save any needed history before stopping. Unsubscribing makes past steps
+inaccessible, and subscribing again only provides data from the new subscription.
+This is independent of live measurement updates.
+
+Call `stopRecording()` before downgrading to a plugin version without step recording.
+Otherwise, Google Play services may keep the subscription active after your app
+loses the ability to stop it.
 
 --------------------
 
@@ -297,10 +375,10 @@ Get the native Capacitor plugin version.
 
 #### GetMeasurementOptions
 
-| Prop        | Type                | Description                                                                               | Since |
-| ----------- | ------------------- | ----------------------------------------------------------------------------------------- | ----- |
-| **`start`** | <code>number</code> | The start time for the measurement query (milliseconds since epoch). Required on **iOS**. | 0.0.1 |
-| **`end`**   | <code>number</code> | The end time for the measurement query (milliseconds since epoch). Required on **iOS**.   | 0.0.1 |
+| Prop        | Type                | Description                                                                                                                                                                                              | Since |
+| ----------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| **`start`** | <code>number</code> | The start time for the measurement query (milliseconds since epoch). Required on **iOS** and for **Android** history. On Android supply both timestamps as positive safe integers with start before end. | 0.0.1 |
+| **`end`**   | <code>number</code> | The end time for the measurement query (milliseconds since epoch). Required on **iOS** and for **Android** history. On Android supply both timestamps as positive safe integers with start before end.   | 0.0.1 |
 
 
 #### IsAvailableResult
@@ -360,7 +438,7 @@ await CapacitorPedometer.addListener('measurement', (data) => {
 
 await CapacitorPedometer.startMeasurementUpdates();
 
-// Query historical data (iOS only - requires start and end timestamps)
+// Query historical data (on Android, enable recording in advance)
 const now = Date.now();
 const yesterday = now - (24 * 60 * 60 * 1000);
 const measurement = await CapacitorPedometer.getMeasurement({
@@ -382,15 +460,15 @@ await CapacitorPedometer.removeAllListeners();
 | Pace | ❌ | ✅ |
 | Cadence | ❌ | ✅ |
 | Floor Counting | ❌ | ✅ |
-| Historical Queries | ❌ | ✅ |
+| Historical Queries | ✅ with recording | ✅ |
 
 ## Notes
 
-- On **Android**, only step counting is available. The plugin uses the `TYPE_STEP_COUNTER` sensor.
+- On **Android**, only step counting is available. Live updates use the `TYPE_STEP_COUNTER` sensor.
 - On **iOS**, all features are available on supported devices using `CMPedometer`.
-- Historical data queries require explicit `start` and `end` timestamps on iOS.
+- Historical data queries require explicit `start` and `end` timestamps on both platforms.
 - Android's step counter gives cumulative steps since last device reboot; the plugin tracks the delta.
-- Measurements are paused when the app is in the background.
+- Live updates pause in the background. Stopping live updates leaves Android background recording active.
 
 ## License
 

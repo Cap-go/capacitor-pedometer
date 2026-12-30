@@ -1,8 +1,8 @@
 package app.capgo.pedometer;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -17,6 +17,18 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import com.google.android.gms.common.ConnectionResult;
+import com.google.android.gms.common.GoogleApiAvailability;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.fitness.FitnessLocal;
+import com.google.android.gms.fitness.FitnessStatusCodes;
+import com.google.android.gms.fitness.LocalRecordingClient;
+import com.google.android.gms.fitness.data.LocalDataType;
+import com.google.android.gms.fitness.data.LocalField;
+import com.google.android.gms.fitness.result.LocalDataReadResponse;
+import com.google.android.gms.tasks.Task;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
 
 @CapacitorPlugin(
     name = "CapacitorPedometer",
@@ -53,6 +65,18 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
 
     @PluginMethod
     public void getMeasurement(PluginCall call) {
+        StepRange range;
+        try {
+            range = StepRange.parse(call.getData().opt("start"), call.getData().opt("end"));
+        } catch (IllegalArgumentException e) {
+            call.reject(e.getMessage());
+            return;
+        }
+        if (range != null) {
+            readRecordedSteps(call, range);
+            return;
+        }
+
         if (stepCounter == null) {
             call.reject("Step counter sensor not available on this device.");
             return;
@@ -65,6 +89,99 @@ public class CapacitorPedometerPlugin extends Plugin implements SensorEventListe
 
         JSObject result = createMeasurementObject();
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void startRecording(PluginCall call) {
+        setRecording(call, true);
+    }
+
+    @PluginMethod
+    public void stopRecording(PluginCall call) {
+        setRecording(call, false);
+    }
+
+    // recordingClient checks ACTIVITY_RECOGNITION before subscribing. Unsubscribing must work after revocation.
+    @SuppressLint("MissingPermission")
+    private void setRecording(PluginCall call, boolean enabled) {
+        LocalRecordingClient client = recordingClient(call, enabled);
+        if (client == null) {
+            return;
+        }
+        Task<Void> task = enabled
+            ? client.subscribe(LocalDataType.TYPE_STEP_COUNT_DELTA)
+            : client.unsubscribe(LocalDataType.TYPE_STEP_COUNT_DELTA);
+        task.addOnSuccessListener((unused) -> call.resolve())
+            .addOnCanceledListener(() -> call.reject("Step recording request cancelled."))
+            .addOnFailureListener((e) ->
+                call.reject("Failed to " + (enabled ? "start" : "stop") + " step recording: " + e.getMessage(), e)
+            );
+    }
+
+    @Nullable
+    private LocalRecordingClient recordingClient(PluginCall call, boolean requiresPermission) {
+        int status = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(
+            getContext(),
+            LocalRecordingClient.LOCAL_RECORDING_CLIENT_STEPS_MIN_VERSION_CODE
+        );
+        if (status != ConnectionResult.SUCCESS) {
+            call.unavailable(
+                "Step history requires Google Play services version 241500000 or later. Install, enable or update Google Play services."
+            );
+            return null;
+        }
+        if (requiresPermission && !hasActivityRecognitionPermission()) {
+            call.reject("Activity recognition permission not granted.");
+            return null;
+        }
+        return FitnessLocal.getLocalRecordingClient(getContext());
+    }
+
+    private void readRecordedSteps(PluginCall call, StepRange range) {
+        LocalRecordingClient client = recordingClient(call, true);
+        if (client == null) {
+            return;
+        }
+        client
+            .readData(range.request())
+            .continueWith(ForkJoinPool.commonPool(), (task) -> {
+                LocalDataReadResponse response = task.getResult();
+                // Without a subscription the task succeeds and only the response status carries the error.
+                if (!response.getStatus().isSuccess()) {
+                    throw new ApiException(response.getStatus());
+                }
+                return sumSteps(response, range);
+            })
+            .addOnSuccessListener((steps) -> {
+                JSObject result = new JSObject();
+                result.put("startDate", range.start);
+                result.put("endDate", range.end);
+                result.put("numberOfSteps", steps.longValue());
+                call.resolve(result);
+            })
+            .addOnCanceledListener(() -> call.reject("Step history request cancelled."))
+            .addOnFailureListener((e) -> call.reject(historyErrorPrefix(e) + e.getMessage(), e));
+    }
+
+    // readData reports a missing subscription as API_EXCEPTION. The exception message starts with the status code.
+    private static String historyErrorPrefix(Exception e) {
+        return e instanceof ApiException error && error.getStatusCode() == FitnessStatusCodes.API_EXCEPTION
+            ? "Step recording is not active. Call startRecording() first. "
+            : "Failed to read step history: ";
+    }
+
+    static long sumSteps(LocalDataReadResponse response, StepRange range) {
+        double steps = 0;
+        for (var dataSet : response.getDataSets()) {
+            for (var point : dataSet.getDataPoints()) {
+                steps += range.stepsInside(
+                    point.getStartTime(TimeUnit.MILLISECONDS),
+                    point.getEndTime(TimeUnit.MILLISECONDS),
+                    point.getValue(LocalField.FIELD_STEPS).asInt()
+                );
+            }
+        }
+        return Math.round(steps);
     }
 
     @PluginMethod
