@@ -13,6 +13,14 @@ export class CapacitorPedometerWeb extends WebPlugin implements CapacitorPedomet
     throw this.unimplemented('Not implemented on web.');
   }
 
+  async startRecording(): Promise<void> {
+    throw this.unimplemented('Not implemented on web.');
+  }
+
+  async stopRecording(): Promise<void> {
+    throw this.unimplemented('Not implemented on web.');
+  }
+
   async isAvailable(): Promise<IsAvailableResult> {
     return {
       stepCounting: false,
