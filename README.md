@@ -113,6 +113,7 @@ This plugin is a focused, lightweight package. If you need a broader native feat
 ## Usage
 
 ```typescript
+import { Capacitor } from '@capacitor/core';
 import { CapacitorPedometer } from '@capgo/capacitor-pedometer';
 
 // Check availability
@@ -133,13 +134,16 @@ await CapacitorPedometer.addListener('measurement', (data) => {
 
 await CapacitorPedometer.startMeasurementUpdates();
 
-// Query historical data (iOS only - requires start and end timestamps)
-const now = Date.now();
-const yesterday = now - (24 * 60 * 60 * 1000);
-const measurement = await CapacitorPedometer.getMeasurement({
-  start: yesterday,
-  end: now
-});
+// Query historical data (iOS only: requires start and end timestamps)
+if (Capacitor.getPlatform() === 'ios') {
+  const now = Date.now();
+  const yesterday = now - (24 * 60 * 60 * 1000);
+  const measurement = await CapacitorPedometer.getMeasurement({
+    start: yesterday,
+    end: now
+  });
+  console.log('Steps in range:', measurement.numberOfSteps);
+}
 
 // Stop updates
 await CapacitorPedometer.stopMeasurementUpdates();
