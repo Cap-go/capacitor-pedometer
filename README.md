@@ -1,3 +1,5 @@
+<a id="capgocapacitor-pedometer"></a>
+
 # Capacitor Pedometer Plugin
 
 Count steps in your Capacitor app with the device motion sensors: live step updates and history queries for fitness, health and challenge apps. `@capgo/capacitor-pedometer` is a Capacitor plugin for iOS and Android, usable in Ionic and plain Capacitor apps.
@@ -37,6 +39,8 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 - **Permissions**: motion permission on iOS and `ACTIVITY_RECOGNITION` on Android.
 - **Platforms**: iOS and Android. Android counts steps with the step sensor. Not available on web.
 
+<a id="compatibility"></a>
+
 ## Capacitor version compatibility
 
 | Plugin version | Capacitor compatibility | Maintained |
@@ -61,6 +65,8 @@ npx cap sync
 Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
+
+<a id="install"></a>
 
 ## Install the Capacitor Pedometer plugin
 
@@ -203,6 +209,8 @@ const start = end - 24 * 60 * 60 * 1000;
 const measurement = await CapacitorPedometer.getMeasurement({ start, end });
 console.log('Steps recorded in the last 24 hours:', measurement.numberOfSteps);
 ```
+
+<a id="api"></a>
 
 ## Capacitor Pedometer plugin API
 
